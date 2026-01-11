@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">OfflineBloggingApp</string>
+    <string name="facebook_app_id">YOUR_FACEBOOK_APP_ID</string>
+    <string name="facebook_client_token">YOUR_FACEBOOK_CLIENT_TOKEN</string>
+    <string name="fb_login_protocol_scheme">fbYOUR_FACEBOOK_APP_ID</string>
+    <string name="share_to_facebook">Share to Facebook</string>
+    <string name="facebook_login">Login with Facebook</string>
+    <string name="facebook_logout">Logout</string>
+    <string name="facebook_post_success">Posted to Facebook successfully</string>
+    <string name="facebook_post_failed">Failed to post to Facebook</string>
+    <string name="facebook_not_logged_in">Please login to Facebook first</string>
+</resources>
