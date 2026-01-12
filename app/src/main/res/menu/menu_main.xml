@@ -17,7 +17,7 @@
     <item
         android:id="@+id/action_upload_selected"
         android:icon="@android:drawable/ic_menu_upload"
-        android:title="Backup to Drive"
+        android:title="Upload to Facebook"
         app:showAsAction="ifRoom" />
 
     <item

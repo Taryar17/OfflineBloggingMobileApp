@@ -55,14 +55,13 @@ public class CreateEditMessageActivity extends AppCompatActivity {
 
     // Database Helper
     private DatabaseHelper databaseHelper;
-    private Button btnUpload;
+
 
     // Message data
     private Message currentMessage;
     private Bitmap selectedImage;
     private String currentPhotoPath;
     private boolean isImageRemoved = false;
-    private DriveUploadHelper driveUploadHelper;
     private static final int REQUEST_DRIVE_UPLOAD = 1004;
 
     private static final String FACEBOOK_PACKAGE = "com.facebook.katana";
@@ -87,8 +86,6 @@ public class CreateEditMessageActivity extends AppCompatActivity {
 
         // Initialize database helper
         databaseHelper = new DatabaseHelper(this);
-        btnUpload = findViewById(R.id.btnUpload);
-        driveUploadHelper = new DriveUploadHelper(this);
         initializeViews();
 
         // Check if we're editing an existing message
@@ -162,11 +159,9 @@ public class CreateEditMessageActivity extends AppCompatActivity {
         // Show share button for existing messages
         if (currentMessage.getId() > 0) {
             btnShare.setVisibility(View.VISIBLE);
-            btnUpload.setVisibility(View.VISIBLE);
             btnFacebookUpload.setVisibility(View.VISIBLE);
         } else {
             btnShare.setVisibility(View.GONE);
-            btnUpload.setVisibility(View.GONE);
             btnFacebookUpload.setVisibility(View.GONE);
         }
     }
@@ -228,61 +223,8 @@ public class CreateEditMessageActivity extends AppCompatActivity {
                 shareMessage();
             }
         });
-        btnUpload.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                uploadToGoogleDrive();
-            }
-        });
     }
 
-    private void uploadToGoogleDrive() {
-        if (currentMessage == null) {
-            Toast.makeText(this, "No message to upload", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        driveUploadHelper.uploadMessageToDrive(currentMessage, new DriveUploadHelper.UploadListener() {
-            @Override
-            public void onUploadSuccess(Uri fileUri, String fileName) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        Toast.makeText(CreateEditMessageActivity.this,
-                                "Uploaded to Google Drive: " + fileName, Toast.LENGTH_LONG).show();
-
-                        // Mark message as backed up
-                        currentMessage.setPublished(true);
-                        currentMessage.setPlatform("Google Drive");
-                        databaseHelper.updateMessage(currentMessage);
-                        loadMessageData();
-                    }
-                });
-            }
-
-            @Override
-            public void onUploadCancel() {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        Toast.makeText(CreateEditMessageActivity.this,
-                                "Upload cancelled", Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-
-            @Override
-            public void onUploadError(String error) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        Toast.makeText(CreateEditMessageActivity.this,
-                                "Upload error: " + error, Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        });
-    }
     private void pickImageFromGallery() {
         Log.d(TAG, "pickImageFromGallery called");
 
@@ -774,9 +716,6 @@ public class CreateEditMessageActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
 
         Log.d(TAG, "onActivityResult: requestCode=" + requestCode + ", resultCode=" + resultCode);
-        if (requestCode == REQUEST_DRIVE_UPLOAD || requestCode == 3001) {
-            driveUploadHelper.handleActivityResult(requestCode, resultCode, data);
-        }
         if (resultCode == Activity.RESULT_OK) {
             if (requestCode == REQUEST_IMAGE_PICK && data != null) {
                 // Image picked from gallery

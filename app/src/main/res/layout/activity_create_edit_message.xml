@@ -164,17 +164,6 @@
                 android:text="Share"
                 android:visibility="gone"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
-            <Button
-                android:id="@+id/btnUpload"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Backup"
-                android:layout_marginEnd="8dp"
-                android:textSize="11dp"
-                android:visibility="gone"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
         </LinearLayout>
         <Button
             android:id="@+id/btnFacebookUpload"
