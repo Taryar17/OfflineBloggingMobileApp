@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -28,6 +29,8 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import uk.wlv.offlinebloggingapp.database.DatabaseHelper;
@@ -91,7 +94,8 @@ public class MainActivity extends AppCompatActivity {
                     Message message = adapter.getItemAt(position);
                     if (message != null) {
                         Log.d("MainActivity", "Opening message ID: " + message.getId());
-                        Intent intent = new Intent(MainActivity.this, CreateEditMessageActivity.class);
+                        // CHANGE: Open ViewMessageActivity instead of CreateEditMessageActivity
+                        Intent intent = new Intent(MainActivity.this, ViewMessageActivity.class);
                         intent.putExtra("MESSAGE_ID", (long) message.getId());
                         startActivity(intent);
                     }
@@ -264,15 +268,23 @@ public class MainActivity extends AppCompatActivity {
     private void showFacebookUploadOptions(List<Message> messages) {
         String[] options;
 
+        // Count images
+        int imageCount = 0;
+        for (Message msg : messages) {
+            if (msg.getImage() != null) {
+                imageCount++;
+            }
+        }
+
         if (messages.size() == 1) {
             options = new String[]{
-                    "Upload this message",
+                    "Share this message" + (imageCount > 0 ? " (with image)" : ""),
                     "Cancel"
             };
         } else {
             options = new String[]{
-                    "Combine all into one post",
-                    "Upload first message only",
+                    "Combine all into one post" + (imageCount > 0 ? " (" + imageCount + " images)" : ""),
+                    "Share first message only",
                     "Cancel"
             };
         }
@@ -283,13 +295,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onClick(DialogInterface dialog, int which) {
                 if (messages.size() == 1) {
-                    // Single message
                     if (which == 0) {
                         uploadSingleToFacebook(messages.get(0));
                     }
-                    // which == 1 is Cancel
                 } else {
-                    // Multiple messages
                     switch (which) {
                         case 0: // Combine all
                             combineAndUploadToFacebook(messages);
@@ -298,7 +307,6 @@ public class MainActivity extends AppCompatActivity {
                             uploadSingleToFacebook(messages.get(0));
                             break;
                         case 2: // Cancel
-                            // Do nothing
                             break;
                     }
                 }
@@ -332,19 +340,18 @@ public class MainActivity extends AppCompatActivity {
             combinedText.append("\n\n");
         }
 
-        combinedText.append("Uploaded from Offline Blogging App");
+        combinedText.append("Shared from Offline Blogging App");
 
-        // Get the first image from the messages (if any)
-        Bitmap firstImage = null;
+        // Collect ALL images from messages
+        List<Bitmap> allImages = new ArrayList<>();
         for (Message msg : messages) {
             if (msg.getImage() != null) {
-                firstImage = msg.getImage();
-                break;
+                allImages.add(msg.getImage());
             }
         }
 
-        // Upload to Facebook
-        uploadToFacebook(combinedText.toString(), firstImage, messages, true);
+        // Upload to Facebook with multiple images
+        uploadToFacebook(combinedText.toString(), allImages, messages, true);
     }
 
     private void uploadSingleToFacebook(Message message) {
@@ -363,21 +370,27 @@ public class MainActivity extends AppCompatActivity {
             shareText.append("#").append(message.getCategory().replace(" ", ""));
         }
 
-        shareText.append("\n\nUploaded from Offline Blogging App");
+        shareText.append("\n\nShared from Offline Blogging App");
+
+        // Collect image (if any)
+        List<Bitmap> images = new ArrayList<>();
+        if (message.getImage() != null) {
+            images.add(message.getImage());
+        }
 
         // Upload to Facebook
-        uploadToFacebook(shareText.toString(), message.getImage(), java.util.Arrays.asList(message), false);
+        uploadToFacebook(shareText.toString(), images, Arrays.asList(message), false);
     }
 
-    private void uploadToFacebook(String text, Bitmap image, List<Message> messages, boolean isCombined) {
+    private void uploadToFacebook(String text, List<Bitmap> images, List<Message> messages, boolean isCombined) {
         // Check if Facebook is installed
         if (!isFacebookAppInstalled()) {
-            showFacebookNotInstalledDialog(text, image, messages);
+            showFacebookNotInstalledDialog(text, images, messages);
             return;
         }
 
         // Create Facebook share intent
-        Intent facebookIntent = createFacebookShareIntent(text, image);
+        Intent facebookIntent = createFacebookShareIntent(text, images);
 
         try {
             // Start Facebook activity
@@ -414,7 +427,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void showFacebookNotInstalledDialog(String text, Bitmap image, List<Message> messages) {
+    private void showFacebookNotInstalledDialog(String text, List<Bitmap> images, List<Message> messages) {
         new AlertDialog.Builder(this)
                 .setTitle("Facebook Not Installed")
                 .setMessage("Facebook app is not installed on your device. Would you like to install it or share using another app?")
@@ -437,48 +450,67 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         // Fallback to regular share
-                        fallbackToRegularShare(text, image, messages);
+                        fallbackToRegularShare(text, images, messages);
                     }
                 })
                 .setNeutralButton("Cancel", null)
                 .show();
     }
 
-    private Intent createFacebookShareIntent(String text, Bitmap image) {
-        Intent intent = new Intent(Intent.ACTION_SEND);
+    private Intent createFacebookShareIntent(String text, List<Bitmap> images) {
+        Intent intent = new Intent();
 
-        if (image != null) {
-            intent.setType("image/*");
+        if (images != null && !images.isEmpty()) {
+            // Save images to temp files
+            ArrayList<Uri> imageUris = new ArrayList<>();
 
             try {
-                // Save image to temp file
-                File tempFile = File.createTempFile("facebook_upload_", ".jpg", getCacheDir());
-                FileOutputStream fos = new FileOutputStream(tempFile);
-                image.compress(Bitmap.CompressFormat.JPEG, 90, fos);
-                fos.flush();
-                fos.close();
+                for (int i = 0; i < images.size(); i++) {
+                    Bitmap image = images.get(i);
+                    File tempFile = File.createTempFile("facebook_image_" + i + "_", ".jpg", getCacheDir());
+                    FileOutputStream fos = new FileOutputStream(tempFile);
+                    image.compress(Bitmap.CompressFormat.JPEG, 90, fos);
+                    fos.flush();
+                    fos.close();
 
-                Uri imageUri = androidx.core.content.FileProvider.getUriForFile(this,
-                        getApplicationContext().getPackageName() + ".provider",
-                        tempFile);
+                    Uri imageUri = FileProvider.getUriForFile(this,
+                            getApplicationContext().getPackageName() + ".provider",
+                            tempFile);
+
+                    imageUris.add(imageUri);
+                }
+
+                if (imageUris.size() == 1) {
+                    // Single image
+                    intent.setAction(Intent.ACTION_SEND);
+                    intent.setType("image/*");
+                    intent.putExtra(Intent.EXTRA_STREAM, imageUris.get(0));
+                    intent.putExtra(Intent.EXTRA_TEXT, text);
+                } else {
+                    // Multiple images
+                    intent.setAction(Intent.ACTION_SEND_MULTIPLE);
+                    intent.setType("image/*");
+                    intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, imageUris);
+                    intent.putExtra(Intent.EXTRA_TEXT, text);
+                }
 
                 // Grant temporary permission
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-
-                // Put extras
-                intent.putExtra(Intent.EXTRA_STREAM, imageUri);
-                intent.putExtra(Intent.EXTRA_TEXT, text);
 
                 // Target Facebook specifically
                 intent.setPackage("com.facebook.katana");
 
             } catch (IOException e) {
+                Log.e("MainActivity", "Error creating temp files", e);
                 // Fallback to text only
+                intent.setAction(Intent.ACTION_SEND);
                 intent.setType("text/plain");
                 intent.putExtra(Intent.EXTRA_TEXT, text);
                 intent.setPackage("com.facebook.katana");
             }
         } else {
+            // Text-only posts
+            intent.setAction(Intent.ACTION_SEND);
             intent.setType("text/plain");
             intent.putExtra(Intent.EXTRA_TEXT, text);
             intent.setPackage("com.facebook.katana");
@@ -487,44 +519,66 @@ public class MainActivity extends AppCompatActivity {
         // Ensure it's a wall post
         intent.putExtra("com.facebook.platform.extra.APPLICATION_ID", "");
 
-        return Intent.createChooser(intent, "Upload to Facebook");
+        return Intent.createChooser(intent, "Share to Facebook");
     }
+    private void fallbackToRegularShare(String text, List<Bitmap> images, List<Message> messages) {
+        Intent shareIntent = new Intent();
 
-    private void fallbackToRegularShare(String text, Bitmap image, List<Message> messages) {
-        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        if (images != null && !images.isEmpty()) {
+            // Save images to temp files
+            ArrayList<Uri> imageUris = new ArrayList<>();
 
-        if (image != null) {
-            shareIntent.setType("image/*");
             try {
-                File tempFile = File.createTempFile("share_", ".jpg", getCacheDir());
-                FileOutputStream fos = new FileOutputStream(tempFile);
-                image.compress(Bitmap.CompressFormat.JPEG, 90, fos);
-                fos.flush();
-                fos.close();
+                for (int i = 0; i < images.size(); i++) {
+                    Bitmap image = images.get(i);
+                    File tempFile = File.createTempFile("share_image_" + i + "_", ".jpg", getCacheDir());
+                    FileOutputStream fos = new FileOutputStream(tempFile);
+                    image.compress(Bitmap.CompressFormat.JPEG, 90, fos);
+                    fos.flush();
+                    fos.close();
 
-                Uri imageUri = androidx.core.content.FileProvider.getUriForFile(this,
-                        getApplicationContext().getPackageName() + ".provider",
-                        tempFile);
+                    Uri imageUri = FileProvider.getUriForFile(this,
+                            getApplicationContext().getPackageName() + ".provider",
+                            tempFile);
 
-                shareIntent.putExtra(Intent.EXTRA_STREAM, imageUri);
-                shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+                    imageUris.add(imageUri);
+                }
+
+                if (imageUris.size() == 1) {
+                    // Single image
+                    shareIntent.setAction(Intent.ACTION_SEND);
+                    shareIntent.setType("image/*");
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, imageUris.get(0));
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+                } else {
+                    // Multiple images
+                    shareIntent.setAction(Intent.ACTION_SEND_MULTIPLE);
+                    shareIntent.setType("image/*");
+                    shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, imageUris);
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+                }
+
                 shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
             } catch (IOException e) {
+                shareIntent.setAction(Intent.ACTION_SEND);
                 shareIntent.setType("text/plain");
                 shareIntent.putExtra(Intent.EXTRA_TEXT, text);
             }
         } else {
+            shareIntent.setAction(Intent.ACTION_SEND);
             shareIntent.setType("text/plain");
             shareIntent.putExtra(Intent.EXTRA_TEXT, text);
         }
 
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Shared from Offline Blogging App");
+
         // Start share activity
-        startActivity(Intent.createChooser(shareIntent, "Upload Message"));
+        startActivity(Intent.createChooser(shareIntent, "Share Message"));
 
         // Mark as published
-        markMessagesAsPublished(messages, "Uploaded");
+        markMessagesAsPublished(messages, "Shared");
     }
-
     private void markMessagesAsPublished(List<Message> messages, String platform) {
         for (Message message : messages) {
             message.setPublished(true);

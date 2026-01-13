@@ -11,7 +11,6 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -36,8 +35,14 @@ public class SearchActivity extends AppCompatActivity {
     private MessageAdapter searchAdapter;
     private DatabaseHelper databaseHelper;
     private Toolbar toolbar;
+
+    // Selection UI elements (if you want to keep them hidden)
+    private LinearLayout selectionActionBar;
+    private TextView textViewSelectionCount;
     private LinearLayout searchInputContainer;
+
     private String currentSearchQuery = "";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -52,7 +57,6 @@ public class SearchActivity extends AppCompatActivity {
         setupRecyclerView();
         setupSearchListeners();
         editTextSearch.requestFocus();
-
 
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.showSoftInput(editTextSearch, InputMethodManager.SHOW_IMPLICIT);
@@ -69,8 +73,13 @@ public class SearchActivity extends AppCompatActivity {
 
             searchInputContainer = findViewById(R.id.searchInputContainer);
 
+            // Selection UI (keep them initialized even if hidden)
+            selectionActionBar = findViewById(R.id.selectionActionBar);
+            textViewSelectionCount = findViewById(R.id.textViewSelectionCount);
+
             Log.d(TAG, "Views initialized");
-            LinearLayout selectionActionBar = findViewById(R.id.selectionActionBar);
+
+            // Always hide selection UI in search (as per your requirement)
             if (selectionActionBar != null) {
                 selectionActionBar.setVisibility(View.GONE);
             }
@@ -101,22 +110,61 @@ public class SearchActivity extends AppCompatActivity {
         });
     }
 
+    // ADD THIS METHOD TO FIX THE ERROR
+    private void updateSelectionUI() {
+        if (searchAdapter == null) return;
 
+        int selectedCount = searchAdapter.getSelectedMessages().size();
 
+        if (searchAdapter.isSelectionMode()) {
+            // Show selection UI (though you might want to keep it hidden in search)
+            if (selectionActionBar != null) {
+                selectionActionBar.setVisibility(View.VISIBLE);
+            }
+            if (searchInputContainer != null) {
+                searchInputContainer.setVisibility(View.GONE);
+            }
+
+            // Update selection count
+            if (textViewSelectionCount != null) {
+                textViewSelectionCount.setText(selectedCount + " selected");
+            }
+
+            // Update toolbar
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().setTitle("Select Messages");
+            }
+        } else {
+            // Hide selection UI, show search
+            if (selectionActionBar != null) {
+                selectionActionBar.setVisibility(View.GONE);
+            }
+            if (searchInputContainer != null) {
+                searchInputContainer.setVisibility(View.VISIBLE);
+            }
+
+            // Update toolbar
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().setTitle("Search Messages");
+                getSupportActionBar().setSubtitle(null);
+            }
+        }
+    }
+
+    // BETTER: Since you don't want selection in SearchActivity, simplify the click listener
     private void setupRecyclerView() {
         searchAdapter = new MessageAdapter(this);
         recyclerViewSearchResults.setLayoutManager(new LinearLayoutManager(this));
         recyclerViewSearchResults.setAdapter(searchAdapter);
 
-        // Set item click listener for search results
+        // Set item click listener for search results - SIMPLIFIED VERSION
         searchAdapter.setOnItemClickListener(new MessageAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {
-                // Normal mode only, open for editing
+                // Always open for viewing (no selection mode in search)
                 Message message = searchAdapter.getItemAt(position);
                 if (message != null) {
-                    // Open message in edit mode
-                    Intent intent = new Intent(SearchActivity.this, CreateEditMessageActivity.class);
+                    Intent intent = new Intent(SearchActivity.this, ViewMessageActivity.class);
                     intent.putExtra("MESSAGE_ID", (long) message.getId());
                     startActivity(intent);
                 }
@@ -124,17 +172,16 @@ public class SearchActivity extends AppCompatActivity {
 
             @Override
             public void onItemLongClick(int position) {
-
+                // DISABLED: No selection in search
                 Toast.makeText(SearchActivity.this,
-                        "Selection disabled in search results",
+                        "View only - cannot select in search",
                         Toast.LENGTH_SHORT).show();
             }
 
             @Override
             public void onSelectionChanged(int selectedCount) {
-
+                // Nothing to do - selection disabled
             }
-
         });
     }
 
@@ -162,14 +209,13 @@ public class SearchActivity extends AppCompatActivity {
             }
         });
 
-
         editTextSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-
+                // Optional: Implement real-time search here
             }
 
             @Override
@@ -187,12 +233,9 @@ public class SearchActivity extends AppCompatActivity {
 
         Log.d(TAG, "Searching for: " + currentSearchQuery);
 
-
         List<Message> searchResults = databaseHelper.searchMessages(currentSearchQuery);
 
-
         updateSearchResults(searchResults, currentSearchQuery);
-
 
         View currentFocus = getCurrentFocus();
         if (currentFocus != null) {
@@ -212,19 +255,15 @@ public class SearchActivity extends AppCompatActivity {
             recyclerViewSearchResults.setVisibility(View.GONE);
             emptySearchView.setVisibility(View.VISIBLE);
 
-
             if (textViewEmptySearch != null) {
                 textViewEmptySearch.setText("No messages found for \"" + searchText + "\"");
             }
 
-            // Show toast
             Toast.makeText(this, "No messages found", Toast.LENGTH_SHORT).show();
         } else {
-            // Show results
             recyclerViewSearchResults.setVisibility(View.VISIBLE);
             emptySearchView.setVisibility(View.GONE);
 
-            // Show toast with result count
             Toast.makeText(this, "Found " + results.size() + " message(s)", Toast.LENGTH_SHORT).show();
         }
     }
@@ -241,6 +280,11 @@ public class SearchActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         Log.d(TAG, "SearchActivity resumed");
+
+        // Clear any selection if somehow entered
+        if (searchAdapter != null && searchAdapter.isSelectionMode()) {
+            searchAdapter.clearSelection();
+        }
 
         refreshSearchResults();
     }

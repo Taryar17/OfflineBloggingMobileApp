@@ -637,8 +637,12 @@ public class CreateEditMessageActivity extends AppCompatActivity {
 
             if (result > 0) {
                 Toast.makeText(this, "Message updated successfully", Toast.LENGTH_SHORT).show();
+                Intent intent = new Intent(this, ViewMessageActivity.class);
+                intent.putExtra("MESSAGE_ID", (long) currentMessage.getId());
+                startActivity(intent);
             } else {
                 Toast.makeText(this, "Failed to update message", Toast.LENGTH_SHORT).show();
+                return;
             }
         } else {
             Log.d(TAG, "Inserting new message");
